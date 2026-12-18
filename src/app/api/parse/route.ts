@@ -6,6 +6,12 @@ import { checkRateLimit } from "@/lib/rate-limit";
 
 const MODEL_LIST = MODELS.map((m) => `${m.id} (${m.provider}, ${m.tier})`).join(", ");
 
+const MODEL_FALLBACKS = [
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-3.5-flash-lite",
+];
+
 const SYSTEM_PROMPT = `You convert plain-English descriptions of LLM API workloads into structured JSON.
 Allowed modelId values: ${MODEL_LIST}.
 If a user doesn't specify an exact number (like avgInputTokens, avgOutputTokens, cachedPrefixShare, or asyncBatchShare), make a reasonable conservative estimate and include that field name in "inferredFields".
@@ -54,21 +60,39 @@ export async function POST(req: NextRequest) {
     }
 
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents: parsedReq.data.prompt,
-      config: {
-        systemInstruction: SYSTEM_PROMPT,
-        responseMimeType: "application/json",
-        temperature: 0.1,
-      },
-    });
 
-    const rawText = response.text;
+    let rawText: string | undefined;
+    let lastError: unknown;
+
+    for (const model of MODEL_FALLBACKS) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: parsedReq.data.prompt,
+          config: {
+            systemInstruction: SYSTEM_PROMPT,
+            responseMimeType: "application/json",
+            temperature: 0.1,
+          },
+        });
+        if (response.text) {
+          rawText = response.text;
+          break;
+        }
+      } catch (err) {
+        lastError = err;
+        console.warn(`Model ${model} failed, trying fallback...`, err);
+      }
+    }
+
     if (!rawText) {
+      console.error("ALL_GEMINI_MODELS_FAILED:", lastError);
       return NextResponse.json(
-        { error: "Empty response from AI parser.", fallbackToManual: true },
-        { status: 502 }
+        {
+          error: "AI intake is temporarily busy. Please try again or use the manual form.",
+          fallbackToManual: true,
+        },
+        { status: 503 }
       );
     }
 
@@ -92,7 +116,8 @@ export async function POST(req: NextRequest) {
     }));
 
     return NextResponse.json({ workloads });
-  } catch {
+  } catch (err) {
+    console.error("PARSE_API_ERROR:", err);
     return NextResponse.json(
       { error: "AI intake is temporarily unavailable. Please use the manual form.", fallbackToManual: true },
       { status: 500 }
