@@ -8,114 +8,29 @@ import {
   Layers,
   ShieldCheck,
 } from "lucide-react";
-import { useState } from "react";
+import { ReportActionsCard } from "@/components/ReportActionsCard";
+import { SavingsLeverChart } from "@/components/SavingsLeverChart";
+import { TopOptionsTable } from "@/components/TopOptionsTable";
 import {
   AggregatedOptimizationSummary,
   formatPercent,
   formatUSDPrecise,
 } from "@/lib/format";
-import { LineOptimizationResult, SavingsBreakdown } from "@/types/workload";
+import { LineOptimizationResult, WorkloadLine } from "@/types/workload";
 
 interface ResultsReportProps {
+  workloads: WorkloadLine[];
   results: LineOptimizationResult[];
   summary: AggregatedOptimizationSummary;
+  readOnly?: boolean;
 }
 
-interface BarSpec {
-  key: keyof SavingsBreakdown;
-  label: string;
-  barColor: string;
-  assumptionLabel?: string;
-}
-
-function SavingsBars({
-  breakdown,
-  totalCurrent,
-  routingAssumption,
-}: {
-  breakdown: SavingsBreakdown;
-  totalCurrent: number;
-  routingAssumption: string;
-}) {
-  const specs: BarSpec[] = [
-    { key: "downgrade", label: "1. Downgrade", barColor: "#66745B" },
-    {
-      key: "routing",
-      label: "2. Routing",
-      barColor: "#C6A477",
-      assumptionLabel: routingAssumption,
-    },
-    { key: "caching", label: "3. Caching", barColor: "#C4A58A" },
-    { key: "batch", label: "4. Batch", barColor: "#765B4B" },
-    { key: "meterline", label: "5. Meterline (20% off)", barColor: "#66745B" },
-  ];
-
-  const maxBar = Math.max(
-    breakdown.downgrade,
-    breakdown.routing,
-    breakdown.caching,
-    breakdown.batch,
-    breakdown.meterline,
-    1
-  );
-
-  return (
-    <div className="space-y-2.5">
-      {specs.map((spec) => {
-        const amount = breakdown[spec.key];
-        const sharePct = totalCurrent > 0 ? (amount / totalCurrent) * 100 : 0;
-        const widthPct =
-          maxBar > 0
-            ? Math.min(100, Math.max(amount > 0 ? 3 : 0, (amount / maxBar) * 100))
-            : 0;
-
-        return (
-          <div key={spec.key} className="space-y-1">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-medium text-[#2C221E]">{spec.label}</span>
-                {spec.assumptionLabel && (
-                  <span className="rounded border border-[#E5DBD1] bg-[#F4EEE8]/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#5C4D44]">
-                    {spec.assumptionLabel}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 font-mono tabular-nums">
-                <span className="text-[11px] text-[#8A796E]">
-                  {sharePct.toFixed(1)}%
-                </span>
-                <span
-                  className={`font-semibold ${
-                    amount > 0 ? "text-[#66745B]" : "text-[#8A796E]"
-                  }`}
-                >
-                  -{formatUSDPrecise(amount)}
-                </span>
-              </div>
-            </div>
-
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#F4EEE8]">
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${widthPct}%`,
-                  backgroundColor: spec.barColor,
-                }}
-              />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-export function ResultsReport({ results, summary }: ResultsReportProps) {
-  const [scopeByLine, setScopeByLine] = useState<
-    Record<string, "primary" | "cross">
-  >({});
-
+export function ResultsReport({
+  workloads,
+  results,
+  summary,
+  readOnly = false,
+}: ResultsReportProps) {
   const portfolioRoutingLabel =
     results.length === 1
       ? `Assumed split: ${formatPercent(results[0].primary.assumedRoutingShare)}`
@@ -132,7 +47,7 @@ export function ResultsReport({ results, summary }: ResultsReportProps) {
               Same-Provider Primary Plan
             </span>
             <h2 className="mt-2 text-base font-semibold tracking-tight text-[#2C221E]">
-              Live Optimization Report
+              {readOnly ? "Meterline Cost Audit" : "Live Optimization Report"}
             </h2>
           </div>
 
@@ -145,6 +60,9 @@ export function ResultsReport({ results, summary }: ResultsReportProps) {
               <span className="ml-1.5 text-sm font-medium text-[#5C4D44]">
                 ({formatPercent(summary.totalSavingsPercent)})
               </span>
+            </div>
+            <div className="mt-0.5 font-mono text-[11px] text-[#8A796E] tabular-nums">
+              {formatUSDPrecise(summary.totalSavings * 12)} / year
             </div>
           </div>
         </div>
@@ -205,7 +123,7 @@ export function ResultsReport({ results, summary }: ResultsReportProps) {
           </div>
         )}
 
-        {/* 5 Separate Non-Overlapping Savings Bars */}
+        {/* Recharts Lever Breakdown Chart + Sequential Bars */}
         <div className="mt-5 border-t border-[#E5DBD1] pt-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[11px] font-semibold tracking-wide text-[#5C4D44] uppercase">
@@ -216,10 +134,10 @@ export function ResultsReport({ results, summary }: ResultsReportProps) {
             </span>
           </div>
 
-          <SavingsBars
+          <SavingsLeverChart
             breakdown={summary.breakdown}
             totalCurrent={summary.totalCurrentCost}
-            routingAssumption={portfolioRoutingLabel}
+            routingAssumptionLabel={portfolioRoutingLabel}
           />
         </div>
       </section>
@@ -254,19 +172,34 @@ export function ResultsReport({ results, summary }: ResultsReportProps) {
         </div>
       </section>
 
-      {/* Per-Workload Breakdown & Top 3 Model Options */}
+      {/* Conditional CTAs + Save & Share Link (Interactive Mode Only) */}
+      {!readOnly && <ReportActionsCard workloads={workloads} summary={summary} />}
+
+      {/* Per-Workload Breakdown & Top-3 Model Comparison Table */}
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-0.5">
           <Layers className="h-4 w-4 text-[#765B4B]" />
           <h3 className="text-xs font-semibold tracking-wide text-[#5C4D44] uppercase">
-            Per-Workload &amp; Top 3 Model Options
+            Per-Workload &amp; Top-3 Model Options
           </h3>
         </div>
 
         {results.map((res) => {
           const p = res.primary;
-          const scope = scopeByLine[res.lineId] ?? "primary";
-          const activePass = scope === "cross" ? res.crossProvider : res.primary;
+          const lineBreakdown = p.savingsBreakdown;
+          const lineBars = [
+            { label: "1. Downgrade", val: lineBreakdown.downgrade, color: "#66745B" },
+            {
+              label: "2. Routing",
+              val: lineBreakdown.routing,
+              color: "#C6A477",
+              note: `Assumed split: ${formatPercent(p.assumedRoutingShare)}`,
+            },
+            { label: "3. Caching", val: lineBreakdown.caching, color: "#C4A58A" },
+            { label: "4. Batch", val: lineBreakdown.batch, color: "#765B4B" },
+            { label: "5. Meterline (20%)", val: lineBreakdown.meterline, color: "#66745B" },
+          ];
+          const maxLineBar = Math.max(...lineBars.map((b) => b.val), 1);
 
           return (
             <div
@@ -305,13 +238,55 @@ export function ResultsReport({ results, summary }: ResultsReportProps) {
                 </div>
               </div>
 
-              {/* Per-line 5 savings bars */}
-              <div className="mt-3">
-                <SavingsBars
-                  breakdown={p.savingsBreakdown}
-                  totalCurrent={p.currentMonthlyCost}
-                  routingAssumption={`Assumed split: ${formatPercent(p.assumedRoutingShare)}`}
-                />
+              {/* Per-line 5 sequential bars */}
+              <div className="mt-3 space-y-2">
+                {lineBars.map((bar) => {
+                  const pct =
+                    p.currentMonthlyCost > 0
+                      ? (bar.val / p.currentMonthlyCost) * 100
+                      : 0;
+                  const widthPct = Math.min(
+                    100,
+                    Math.max(bar.val > 0 ? 3 : 0, (bar.val / maxLineBar) * 100)
+                  );
+                  return (
+                    <div key={bar.label} className="space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-[#2C221E]">
+                            {bar.label}
+                          </span>
+                          {bar.note && (
+                            <span className="rounded border border-[#E5DBD1] bg-[#F4EEE8]/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#5C4D44]">
+                              {bar.note}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 font-mono tabular-nums">
+                          <span className="text-[11px] text-[#8A796E]">
+                            {pct.toFixed(1)}%
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              bar.val > 0 ? "text-[#66745B]" : "text-[#8A796E]"
+                            }`}
+                          >
+                            -{formatUSDPrecise(bar.val)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F4EEE8]">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${widthPct}%`,
+                            backgroundColor: bar.color,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
               {res.extraCrossProviderSavings > 0.01 && (
@@ -325,88 +300,11 @@ export function ResultsReport({ results, summary }: ResultsReportProps) {
                 </div>
               )}
 
-              {/* Compact Top 3 Model Options */}
-              <div className="mt-3.5 border-t border-[#E5DBD1] pt-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold tracking-wide text-[#8A796E] uppercase">
-                    Top 3 Model Options
-                  </span>
-                  <div className="inline-flex rounded-lg border border-[#E5DBD1] bg-[#F4EEE8]/70 p-0.5 text-[10px]">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setScopeByLine((prev) => ({
-                          ...prev,
-                          [res.lineId]: "primary",
-                        }))
-                      }
-                      className={`cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors ${
-                        scope === "primary"
-                          ? "bg-white text-[#765B4B] shadow-sm shadow-[#2C221E]/5"
-                          : "text-[#8A796E] hover:text-[#2C221E]"
-                      }`}
-                    >
-                      Same Provider
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setScopeByLine((prev) => ({
-                          ...prev,
-                          [res.lineId]: "cross",
-                        }))
-                      }
-                      className={`cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors ${
-                        scope === "cross"
-                          ? "bg-white text-[#B56B52] shadow-sm shadow-[#2C221E]/5"
-                          : "text-[#8A796E] hover:text-[#2C221E]"
-                      }`}
-                    >
-                      All Providers
-                    </button>
-                  </div>
-                </div>
-
-                <div className="divide-y divide-[#E5DBD1] overflow-hidden rounded-xl border border-[#E5DBD1]">
-                  {activePass.topOptions.map((opt, idx) => {
-                    const isBest = idx === 0;
-                    return (
-                      <div
-                        key={`${scope}-${opt.model.id}`}
-                        className={`flex flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between ${
-                          isBest ? "bg-[#F2F4EE]/65" : "bg-white"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-[#2C221E]">
-                              {opt.model.name}
-                            </span>
-                            <span className="rounded bg-[#F4EEE8] px-1.5 py-0.5 text-[10px] font-medium text-[#5C4D44]">
-                              {opt.model.provider}
-                            </span>
-                            {isBest && (
-                              <span className="rounded bg-[#F2F4EE] px-1.5 py-0.5 text-[10px] font-semibold text-[#66745B]">
-                                Best fit
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-[#5C4D44]">
-                            {opt.tradeOff}
-                          </p>
-                        </div>
-
-                        <div className="shrink-0 font-mono text-xs font-semibold text-[#2C221E] tabular-nums sm:text-right">
-                          {formatUSDPrecise(opt.estimatedMonthlyCost)}
-                          <span className="ml-1 text-[10px] font-normal text-[#8A796E]">
-                            /mo raw
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* Top-3 Model Comparison Table */}
+              <TopOptionsTable
+                primary={res.primary}
+                crossProvider={res.crossProvider}
+              />
             </div>
           );
         })}

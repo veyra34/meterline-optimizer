@@ -1,7 +1,7 @@
 "use client";
 
 import { SlidersHorizontal, Sparkles } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { IntakeBar } from "@/components/IntakeBar";
 import { ResultsReport } from "@/components/ResultsReport";
 import { TopBar } from "@/components/TopBar";
@@ -13,17 +13,97 @@ import {
   buildPlainTextReport,
   createManualWorkload,
 } from "@/lib/format";
+import { ReportWorkloadSchema } from "@/lib/report-schema";
 import { LineOptimizationResult, WorkloadLine } from "@/types/workload";
+
+const WORKLOADS_STORAGE_KEY = "meterline_workloads_v1";
+const storageListeners = new Set<() => void>();
+let inMemoryWorkloadsRaw = "[]";
+
+function subscribeWorkloadsStore(callback: () => void) {
+  storageListeners.add(callback);
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === WORKLOADS_STORAGE_KEY) {
+      callback();
+    }
+  };
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    storageListeners.delete(callback);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+function getWorkloadsSnapshot(): string {
+  try {
+    return window.localStorage.getItem(WORKLOADS_STORAGE_KEY) ?? "[]";
+  } catch {
+    return inMemoryWorkloadsRaw;
+  }
+}
+
+function getWorkloadsServerSnapshot(): string {
+  return "[]";
+}
+
+function writeWorkloadsSnapshot(nextWorkloads: WorkloadLine[]) {
+  const serialized = JSON.stringify(nextWorkloads);
+  inMemoryWorkloadsRaw = serialized;
+  try {
+    if (nextWorkloads.length === 0) {
+      window.localStorage.removeItem(WORKLOADS_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(WORKLOADS_STORAGE_KEY, serialized);
+    }
+  } catch {
+    // Ignore storage quota/access errors; inMemoryWorkloadsRaw keeps session state
+  }
+  for (const listener of storageListeners) {
+    listener();
+  }
+}
+
+function parseWorkloadsSnapshot(raw: string): WorkloadLine[] {
+  try {
+    const parsedJson = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsedJson)) return [];
+    const validLines: WorkloadLine[] = [];
+    for (const item of parsedJson) {
+      const check = ReportWorkloadSchema.safeParse(item);
+      if (check.success) {
+        validLines.push(check.data);
+      }
+    }
+    return validLines;
+  } catch {
+    return [];
+  }
+}
 
 export function WorkspaceShell() {
   const [prompt, setPrompt] = useState("");
-  const [workloads, setWorkloads] = useState<WorkloadLine[]>([]);
+  const workloadsSnapshot = useSyncExternalStore(
+    subscribeWorkloadsStore,
+    getWorkloadsSnapshot,
+    getWorkloadsServerSnapshot
+  );
+  const workloads = useMemo(
+    () => parseWorkloadsSnapshot(workloadsSnapshot),
+    [workloadsSnapshot]
+  );
   const [isParsing, setIsParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [parseFallbackNotice, setParseFallbackNotice] = useState(false);
   const [copied, setCopied] = useState(false);
-  const manualCounterRef = useRef(1);
   const copyTimerRef = useRef<number | null>(null);
+
+  const updateWorkloads = (
+    updater: WorkloadLine[] | ((prev: WorkloadLine[]) => WorkloadLine[])
+  ) => {
+    const current = parseWorkloadsSnapshot(getWorkloadsSnapshot());
+    const next = typeof updater === "function" ? updater(current) : updater;
+    writeWorkloadsSnapshot(next);
+  };
 
   const results: LineOptimizationResult[] = useMemo(() => {
     return workloads.map((line) => calculateLineOptimization(line, MODELS));
@@ -34,19 +114,21 @@ export function WorkspaceShell() {
   }, [results]);
 
   const handleAddManual = () => {
-    const nextId = `manual-${manualCounterRef.current++}`;
-    setWorkloads((prev) => [...prev, createManualWorkload(nextId)]);
+    updateWorkloads((prev) => [
+      ...prev,
+      createManualWorkload(`manual-${Date.now()}-${prev.length + 1}`),
+    ]);
     setParseError(null);
   };
 
   const handleUpdateWorkload = (updated: WorkloadLine) => {
-    setWorkloads((prev) =>
+    updateWorkloads((prev) =>
       prev.map((w) => (w.id === updated.id ? updated : w))
     );
   };
 
   const handleRemoveWorkload = (id: string) => {
-    setWorkloads((prev) => prev.filter((w) => w.id !== id));
+    updateWorkloads((prev) => prev.filter((w) => w.id !== id));
   };
 
   const handleCopyReport = async () => {
@@ -113,7 +195,7 @@ export function WorkspaceShell() {
         };
       });
 
-      setWorkloads(normalized);
+      updateWorkloads(normalized);
     } catch {
       setParseError(
         "Unable to reach the AI intake endpoint right now."
@@ -220,7 +302,11 @@ export function WorkspaceShell() {
 
             {/* Right Pane (~55%, sticky on desktop): Live Optimization Report */}
             <aside className="w-full lg:sticky lg:top-5 lg:w-[55%]">
-              <ResultsReport results={results} summary={summary} />
+              <ResultsReport
+                workloads={workloads}
+                results={results}
+                summary={summary}
+              />
             </aside>
           </div>
         )}
