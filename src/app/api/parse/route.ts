@@ -34,10 +34,34 @@ Return ONLY valid JSON matching this shape:
   ]
 }`;
 
+const GEMINI_CALL_TIMEOUT_MS = 8_000;
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    const rate = checkRateLimit(ip);
+    const rate = checkRateLimit(ip, "parse");
     if (!rate.allowed) {
       return NextResponse.json({ error: rate.reason, fallbackToManual: true }, { status: 429 });
     }
@@ -66,22 +90,27 @@ export async function POST(req: NextRequest) {
 
     for (const model of MODEL_FALLBACKS) {
       try {
-        const response = await ai.models.generateContent({
-          model,
-          contents: parsedReq.data.prompt,
-          config: {
-            systemInstruction: SYSTEM_PROMPT,
-            responseMimeType: "application/json",
-            temperature: 0.1,
-          },
-        });
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model,
+            contents: parsedReq.data.prompt,
+            config: {
+              systemInstruction: SYSTEM_PROMPT,
+              responseMimeType: "application/json",
+              temperature: 0.1,
+              abortSignal: AbortSignal.timeout(GEMINI_CALL_TIMEOUT_MS),
+            },
+          }),
+          GEMINI_CALL_TIMEOUT_MS,
+          `Gemini intake (${model})`
+        );
         if (response.text) {
           rawText = response.text;
           break;
         }
       } catch (err) {
         lastError = err;
-        console.warn(`Model ${model} failed, trying fallback...`, err);
+        console.warn(`Model ${model} failed or timed out, trying fallback...`, err);
       }
     }
 

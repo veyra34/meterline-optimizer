@@ -10,7 +10,7 @@ import { CreateReportRequestSchema } from "@/lib/report-schema";
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    const rate = checkRateLimit(ip);
+    const rate = checkRateLimit(ip, "reports");
     if (!rate.allowed) {
       return NextResponse.json(
         { error: rate.reason ?? "Too many requests. Please wait a minute." },

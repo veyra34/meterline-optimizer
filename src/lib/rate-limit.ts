@@ -1,32 +1,87 @@
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS_PER_WINDOW = 10;
-const DAILY_GLOBAL_LIMIT = 250;
+export type RateLimitScope = "parse" | "reports";
 
-const ipHits = new Map<string, number[]>();
-let dailyCount = 0;
-let dailyResetKey = new Date().toISOString().slice(0, 10);
+interface ScopeConfig {
+  windowMs: number;
+  maxRequestsPerWindow: number;
+  dailyGlobalLimit: number;
+  windowReason: string;
+  dailyReason: string;
+}
 
-export function checkRateLimit(ip: string): { allowed: boolean; reason?: string } {
+interface ScopeState {
+  ipHits: Map<string, number[]>;
+  dailyCount: number;
+  dailyResetKey: string;
+}
+
+const SCOPE_CONFIGS: Record<RateLimitScope, ScopeConfig> = {
+  parse: {
+    windowMs: 60_000,
+    maxRequestsPerWindow: 10,
+    dailyGlobalLimit: 250,
+    windowReason:
+      "Too many AI intake requests. Please wait a minute or use the manual form.",
+    dailyReason:
+      "Daily AI intake limit reached. Please use the manual form.",
+  },
+  reports: {
+    windowMs: 60_000,
+    maxRequestsPerWindow: 20,
+    dailyGlobalLimit: 1_000,
+    windowReason:
+      "Too many report requests. Please wait a minute before trying again.",
+    dailyReason:
+      "Daily report save limit reached. Please try again tomorrow.",
+  },
+};
+
+function createScopeState(): ScopeState {
+  return {
+    ipHits: new Map<string, number[]>(),
+    dailyCount: 0,
+    dailyResetKey: new Date().toISOString().slice(0, 10),
+  };
+}
+
+const scopeStates: Record<RateLimitScope, ScopeState> = {
+  parse: createScopeState(),
+  reports: createScopeState(),
+};
+
+export function checkRateLimit(
+  ip: string,
+  scope: RateLimitScope = "parse"
+): { allowed: boolean; reason?: string } {
+  const config = SCOPE_CONFIGS[scope];
+  const state = scopeStates[scope];
+
   const today = new Date().toISOString().slice(0, 10);
-  if (today !== dailyResetKey) {
-    dailyResetKey = today;
-    dailyCount = 0;
+  if (today !== state.dailyResetKey) {
+    state.dailyResetKey = today;
+    state.dailyCount = 0;
   }
 
-  if (dailyCount >= DAILY_GLOBAL_LIMIT) {
-    return { allowed: false, reason: "Daily AI intake limit reached. Please use the manual form." };
+  if (state.dailyCount >= config.dailyGlobalLimit) {
+    return { allowed: false, reason: config.dailyReason };
   }
 
   const now = Date.now();
-  const timestamps = (ipHits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  const timestamps = (state.ipHits.get(ip) ?? []).filter(
+    (t) => now - t < config.windowMs
+  );
 
-  if (timestamps.length >= MAX_REQUESTS_PER_WINDOW) {
-    return { allowed: false, reason: "Too many requests. Please wait a minute or use the manual form." };
+  if (timestamps.length >= config.maxRequestsPerWindow) {
+    return { allowed: false, reason: config.windowReason };
   }
 
   timestamps.push(now);
-  ipHits.set(ip, timestamps);
-  dailyCount += 1;
+  state.ipHits.set(ip, timestamps);
+  state.dailyCount += 1;
 
   return { allowed: true };
+}
+
+export function resetRateLimitsForTest() {
+  scopeStates.parse = createScopeState();
+  scopeStates.reports = createScopeState();
 }

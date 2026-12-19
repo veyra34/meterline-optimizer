@@ -18,6 +18,7 @@ interface SavingsLeverChartProps {
   breakdown: SavingsBreakdown;
   totalCurrent: number;
   routingAssumptionLabel: string;
+  routingHelperNote?: string;
 }
 
 interface ChartDatum {
@@ -62,6 +63,7 @@ export function SavingsLeverChart({
   breakdown,
   totalCurrent,
   routingAssumptionLabel,
+  routingHelperNote,
 }: SavingsLeverChartProps) {
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -176,7 +178,10 @@ export function SavingsLeverChart({
               />
               <span className="font-medium text-[#2C221E]">{item.name}</span>
               {item.assumption && (
-                <span className="rounded border border-[#E5DBD1] bg-[#F4EEE8]/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#5C4D44]">
+                <span
+                  title="Conservative defaults: 40% simple classification, 25% chat/RAG/summarisation, 0% code/agentic."
+                  className="rounded border border-[#E5DBD1] bg-[#F4EEE8]/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#5C4D44]"
+                >
                   {item.assumption}
                 </span>
               )}
@@ -197,6 +202,12 @@ export function SavingsLeverChart({
           </div>
         ))}
       </div>
+
+      {routingHelperNote && (
+        <p className="px-0.5 text-[11px] leading-relaxed text-[#8A796E]">
+          {routingHelperNote}
+        </p>
+      )}
     </div>
   );
 }

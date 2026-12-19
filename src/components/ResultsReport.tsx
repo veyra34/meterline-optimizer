@@ -36,6 +36,10 @@ export function ResultsReport({
       ? `Assumed split: ${formatPercent(results[0].primary.assumedRoutingShare)}`
       : `Assumed split: ${formatPercent(summary.weightedAssumedRoutingShare)} avg`;
 
+  const routingHelperNote = readOnly
+    ? "Conservative routing defaults: 40% simple classification, 25% chat/RAG/summarisation, 0% code/agentic to protect reasoning accuracy."
+    : "Conservative routing defaults: 40% simple classification, 25% chat/RAG/summarisation, 0% code/agentic—override per workload on the left.";
+
   return (
     <div className="space-y-4">
       {/* Headline Same-Provider Card */}
@@ -138,6 +142,7 @@ export function ResultsReport({
             breakdown={summary.breakdown}
             totalCurrent={summary.totalCurrentCost}
             routingAssumptionLabel={portfolioRoutingLabel}
+            routingHelperNote={routingHelperNote}
           />
         </div>
       </section>
@@ -257,7 +262,10 @@ export function ResultsReport({
                             {bar.label}
                           </span>
                           {bar.note && (
-                            <span className="rounded border border-[#E5DBD1] bg-[#F4EEE8]/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#5C4D44]">
+                            <span
+                              title="40% simple classification, 25% chat/RAG/summarisation, 0% code/agentic—override per workload on the left."
+                              className="rounded border border-[#E5DBD1] bg-[#F4EEE8]/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#5C4D44]"
+                            >
                               {bar.note}
                             </span>
                           )}
