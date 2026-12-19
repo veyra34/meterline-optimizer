@@ -18,7 +18,11 @@ export const metadata: Metadata = {
     "Prompt-first LLM API cost optimization workspace with deterministic, non-overlapping savings calculations across 18 models.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html
       lang="en"
