@@ -74,7 +74,7 @@ npx drizzle-kit push
 npm run dev
 ```
 
-Open `http://localhost:3000`. Note: if `GOOGLE_API_KEY` is omitted, the app still runs end-to-end using `+ Add Workload` and manual editing.
+Open `http://localhost:3000`. Note: if `GOOGLE_API_KEY` is omitted, the app still runs end-to-end using `+ Add Workload` and manual editing. Likewise, on Resend's free tier with the default test sender (`onboarding@resend.dev`), outbound emails can only be delivered to your own verified Resend account email—external unverified addresses will not receive email until you verify a custom sending domain, though `POST /api/reports` still saves and returns the shareable `/r/[id]` link (`emailSent: false`).
 
 ### 4. Deploy to Vercel
 
