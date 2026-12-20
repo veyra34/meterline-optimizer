@@ -4,7 +4,7 @@ Meterline is a prompt-first LLM API cost optimization workspace built for engine
 
 - **Live App:** https://meterline-optimizer-six.vercel.app/
 - **Public Share Example:** https://meterline-optimizer-six.vercel.app/r/gmHSRgpf
-- **Demo Video:** 
+- **Demo Video:** https://youtu.be/gPzYrn83nU8?si=DP3tqT_1Th0NuXUI
 
 ---
 
